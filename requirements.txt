@@ -1,0 +1,4 @@
+av==19.0.2
+matplotlib==3.11.2
+mediapipe==1.2.3
+scipy==1.18.1

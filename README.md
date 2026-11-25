@@ -1,26 +1,28 @@
-# FYP · UBFC-Phys 特征提取
+# FYP · UBFC-Phys Feature Extraction
 
-本仓库包含 UBFC-Phys 的数据清单、视觉及生理信号特征提取、时间对齐检查，以及按参与者分组的评估划分。开发进度和实测记录见 [开发日志](CHANGELOG.md)。
+**English** · [简体中文](README.zh-CN.md)
 
-在本地解压获准使用的数据后，将以下 PowerShell 变量改为直接包含 `s51` 等参与者目录的路径。生成的清单和特征表写入 Git 忽略的 `output/`。
+This final-year project repository contains tools for building a UBFC-Phys data manifest, extracting visual and physiological features, checking time alignment, and creating participant-level evaluation splits. See the [development log (Chinese)](CHANGELOG.md) for experiment results and open questions.
+
+After extracting the data you are authorized to use, set the PowerShell variable below to the directory that directly contains folders such as `s51`. Generated manifests and feature tables go into the Git-ignored `output/` directory.
 
 ```powershell
 $fypDataset = 'C:\path\to\s51_to_s56'
 ```
 
-## 先跑合成示例
+## Run the synthetic example
 
-在 PowerShell 中进入 `fyp_code` 后运行。需要 Python 3.12，示例模式只使用标准库。
+Run this command from the project root in PowerShell. It requires Python 3.12 and uses only the standard library.
 
 ```powershell
 py -3.12 visual_features.py demo --output output/demo_features.csv
 ```
 
-预期有两个窗口。第一个的检测覆盖率为 `1.0`，状态为 `ok`。第二个的覆盖率为 `0.8`，状态为 `low_face_coverage`，特征列为空。生成的示例标为 `source=synthetic`。再次运行时使用新的 CSV 文件名。
+The example produces two windows. The first has face detection coverage of `1.0` and status `ok`. The second has coverage of `0.8`, status `low_face_coverage`, and empty feature columns. The output is marked `source=synthetic`. Use a new CSV filename on subsequent runs.
 
-## 处理已许可使用的一段本地视频
+## Process an authorized local video
 
-如果还没安装依赖和下载模型，在 `fyp_code` 目录中运行：
+Run these commands from the project root to install dependencies and download the model.
 
 ```powershell
 py -3.12 -m venv .venv
@@ -29,63 +31,61 @@ New-Item -ItemType Directory -Force models | Out-Null
 Invoke-WebRequest 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task' -OutFile 'models/face_landmarker.task'
 ```
 
-以下命令以 UBFC-Phys 的一段 T1 视频为例。仅在确认研究使用条件后运行。
+The example uses one UBFC-Phys T1 video. Confirm the dataset usage terms before running it.
 
 ```powershell
 .\.venv\Scripts\python.exe visual_features.py video --input "$fypDataset/s51/vid_s51_T1.avi" --model 'models/face_landmarker.task' --participant s51 --task T1 --output output/s51_T1_visual.csv
 ```
 
-CSV 包含视频第一个解码帧起算的窗口时间、帧数、检测到人脸的帧比例、有效几何帧数、运动帧对数、质量状态、两类开合度和运动量。`window_end_s` 是计划的右边界，`observed_end_s` 是按解码帧时长估计的实际覆盖终点。视频与 BVP、EDA 的时间原点仍须单独核对。
+The CSV contains window times relative to the first decoded frame, frame counts, face detection coverage, counts of frames with valid geometry and valid frame pairs for motion, quality flags, eye and mouth opening, and motion. `window_end_s` is the planned right boundary. `observed_end_s` estimates the actual end of coverage from decoded frame durations. The time origins of video, blood volume pulse (BVP), and electrodermal activity (EDA) still need to be checked.
 
-眼睛和嘴部开合度以相应器官宽度归一化。运动量用两外眼角校正平面内的平移、旋转和缩放，以眼间距每秒为单位。运动计算跳过缺失关键点和超过 200 毫秒的帧间隔。90% 人脸覆盖率来自报告中的暂定规则。尾部不足一个完整窗口时标记 `partial_window`，无法计算运动时标记 `insufficient_geometry`。覆盖率的分母是解码帧数。结果记录 MediaPipe 版本和模型 SHA-256，输出只包含汇总特征。
+Eye and mouth opening are normalized by the corresponding eye and mouth widths. The motion feature uses the two outer eye corners to correct for in-plane translation, rotation, and scaling. It is expressed in interocular distances per second. The calculation skips pairs with missing landmarks or intervals longer than 200 ms. The project uses a provisional 90% face coverage threshold, with decoded frames as the denominator. Short trailing windows are marked `partial_window`, and windows without enough geometry for motion are marked `insufficient_geometry`. The CSV includes summary features, the MediaPipe version, and the model SHA-256. [Google MediaPipe Face Landmarker documentation](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker?tab=Python)
 
-[Google MediaPipe Face Landmarker 文档](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker?tab=Python)
+## Align visual, BVP, and EDA features
 
-## 把视觉、BVP 和 EDA 合到同一窗口
-
-安装 `requirements.txt` 后，在 `fyp_code` 目录运行合成示例。它包含已知的 BVP 时间偏移和覆盖率不足的 EDA 窗口。
+After installing the dependencies in `requirements.txt`, run the synthetic example from the project root. It includes a known BVP offset and an EDA window with insufficient coverage.
 
 ```powershell
 .\.venv\Scripts\python.exe align_features.py demo --output output/demo_aligned_run.csv
 ```
 
-使用已经提取的 `s51/T1` 视觉 CSV 复现本次实测：
+Use the previously generated `s51/T1` visual CSV to reproduce the integration check on real data.
 
 ```powershell
 .\.venv\Scripts\python.exe align_features.py ubfc --folder "$fypDataset/s51" --visual output/s51_T1_visual.csv --participant s51 --task T1 --bvp-offset-s 0 --eda-offset-s 0 --alignment provisional --note 'Task files each cover about 180 s. Zero offsets assumed for this integration check. No exported timing marker identified.' --output output/s51_T1_aligned_run.csv
 ```
 
-偏移是该信号的第一条样本在视频时钟上的位置。`0.5` 表示信号第一条样本比视频开始晚 0.5 秒。窗口采用左闭右开的规则，BVP 和 EDA 分别按 64 Hz 和 4 Hz 计算应有样本数。空值及非有限值会保留其位置并计入缺失。单列文件没有逐样本时间戳，因此无法凭文件判断某一整行是否在导出前被删除。
+Each offset locates the first sample of that signal on the video clock. An offset of `0.5` means the first sample occurs 0.5 seconds after the video starts. Windows include the start and exclude the end. Expected sample counts use rates of 64 Hz for BVP and 4 Hz for EDA. Empty and non-finite values are preserved in place and counted as missing. The single-column files lack per-sample timestamps, so rows removed before export cannot be detected from the files alone.
 
-每路保留独立的质量标记。BVP 原型要求 95% 的窗口样本是有限值，并使用占窗口至少 80% 的最长连续片段，不跨缺口插值。BVP 使用 0.5–5 Hz 离线滤波，从峰间距估算脉率、中位脉搏间隔和 RMSSD。EDA 计算原始文件单位下的中位数和四分位距。峰值参数仍待用真实信号校验，EDA 的相位反应特征留待后续实现。[SciPy 峰值检测文档](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.find_peaks.html)
+Each modality has its own quality flag. The BVP prototype requires at least 95% finite samples and uses the longest contiguous segment if it spans at least 80% of the window. It avoids interpolation across gaps. BVP is filtered offline at 0.5–5 Hz, and peak intervals are used to estimate pulse rate, the median pulse interval, and the root mean square of successive differences (RMSSD). The EDA features are the median and interquartile range in the source file's units. Validation of peak detection parameters and extraction of phasic EDA features are future work. [SciPy peak detection documentation](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.find_peaks.html)
 
-`fusion_status=candidate` 表示三路均通过当前质量规则，时间对齐仍为暂定或数据属于合成示例。只有使用能记录来源的同步证据确认偏移后，才应传入 `--alignment verified`。`eligible` 仅指这一步的窗口资格，后续还要按参与者划分训练和测试数据。当前 `s51/T1` 的三路文件长度均约为 180 秒，但在这批文件中未找到可独立核对起点的同步标记，零偏移实测结果仅用于联调。
+`fusion_status=candidate` means all three modalities passed the current quality checks and the alignment is provisional or the data are synthetic. Use `--alignment verified` only when documented synchronization evidence supports the offsets. The `eligible` flag indicates eligibility at this stage. Participant-level training and test splits are created separately. The three `s51/T1` files each cover about 180 seconds. No marker that independently establishes their relative start times was found in the files examined, so the zero-offset run serves as an integration check.
 
-## 核对时间元数据与 BVP 峰值
+## Check timing metadata and BVP peaks
 
 ```powershell
 .\.venv\Scripts\python.exe check_task_quality.py --folder "$fypDataset/s51" --participant s51 --task T1 --output-dir output/s51_T1_quality_run
 ```
 
-`timing.json` 记录 AVI 视频时基、时长和信号样本数。`bvp_peak_checks.csv` 比较默认峰突出度系数 0.20 与 0.15、0.25 两档，另用整段滤波和检测对照逐窗结果。两种滤波范围和突出度计算范围均有变化。`bvp_peaks.png` 展示波形与峰值，选段优先覆盖灵敏度变化时出现分歧的峰。对于 `s51/T1`，前两窗对这三档突出度的结果一致，第三窗在较低门槛下多一峰。整段对照也在第二、第三窗各多检出一峰。缺少人工标注或独立心搏参考，检查只能描述算法敏感性。
+`timing.json` records the AVI time base, video duration, and signal sample counts. `bvp_peak_checks.csv` compares the default peak prominence factor of 0.20 with 0.15 and 0.25. It also compares per-window detection with filtering and detecting peaks over the full recording, which changes the scope of both filtering and prominence calculation. `bvp_peaks.png` shows the waveform and detected peaks, focusing on segments where the sensitivity settings disagree. For `s51/T1`, all three prominence settings agree in the first two windows. The lower threshold detects one additional peak in the third window. The full-recording check also detects one more peak in each of the second and third windows. With no manual annotations or independent reference for heartbeats, these checks describe algorithm sensitivity.
 
-发布论文第 2.2、2.3 节说明原始采集用 E4 按键辅助同步，T1 发布片段截取于静息任务中段。报告这段数据时，把视频容器的零起点、同名任务文件及相近总时长视为数据组织证据；可确认跨模态偏移还需要采集方说明、可匹配的事件标记，或带时戳的裁剪日志。[UBFC-Phys 原论文](https://lead.ube.fr/wp-content/uploads/2025/04/Meziati_Sabour_et_al._2023.pdf)
+Sections 2.2 and 2.3 of the original paper describe synchronization during recording with the E4 button and the extraction of the published T1 segment from the middle of the resting task. This project treats the AVI container's zero start time, matching task filenames, and similar recording lengths as evidence of how the files are organized. Confirmation of cross-modal offsets still requires information from the dataset authors, matching event markers, or timestamped trimming logs. [Original UBFC-Phys paper](https://lead.ube.fr/wp-content/uploads/2025/04/Meziati_Sabour_et_al._2023.pdf)
 
-## 建立批次数据清单
+## Build the dataset manifest
 
 ```powershell
 .\.venv\Scripts\python.exe build_dataset_manifest.py --root $fypDataset --output-dir output/ubfc_manifest
 ```
 
-每个 `--root` 指向直接包含 `s51` 等参与者文件夹的目录。多个解压批次可重复传入 `--root`。要导入上一节的对齐结果，可追加 `--aligned output/s51_T1_aligned_run.csv`。
+Each `--root` points to a directory that directly contains participant folders such as `s51`. Repeat the flag for multiple extracted batches. To import the alignment results from the earlier example, append `--aligned output/s51_T1_aligned_run.csv`.
 
-- `task_manifest.csv` 按参与者和任务记录视频头、各信号的样本数与 SHA-256，以及问卷文件名状态。视频检查只读元数据。
-- `window_manifest.csv` 按 60 秒窗口记录基础覆盖率和已导入的质量结果。基础筛查使用三分钟任务和信号文件内的名义采样索引。请同时查看 `feature_source_file`、`alignment_status` 和 `fusion_status`。`structural_pass=True` 只表示视频头声明时长和名义样本数达到基础筛查条件。导入的 `candidate` 表示本轮仍用暂定同步假设。
-- `data_issues.csv` 记录缺失、读取失败和重复文件等问题。`s56` 的问卷问题单独标记，视频和生理信号按各自的结果记录。
+- `task_manifest.csv` records video headers, signal sample counts and SHA-256 hashes, and the status of questionnaire filenames for each participant and task. The video check reads metadata.
+- `window_manifest.csv` records basic coverage and imported quality checks for 60-second windows. The initial screen uses the three-minute task duration and nominal sample indices. Check `feature_source_file`, `alignment_status`, and `fusion_status` together. `structural_pass=True` indicates that the duration declared in the video header and the nominal signal sample counts met the basic screening criteria. An imported `candidate` marks a run using provisional synchronization assumptions.
+- `data_issues.csv` records missing files, read failures, duplicates, and other problems. The `s56` questionnaire is flagged separately from the video and physiological signal checks.
 
-## 批量提取单模态特征并生成参与者划分
+## Extract features in batches and create participant-level splits
 
-以下命令用上一节生成的清单处理 `s51–s56`。如已提取 `s51/T1`，可向 `batch_visual.py` 追加 `--reuse output/s51_T1_visual.csv`。再次导出特征表和划分文件时，使用新的输出目录。
+Use the manifest from the previous section to process `s51–s56`. To reuse an existing visual CSV for `s51/T1`, append `--reuse output/s51_T1_visual.csv` to the `batch_visual.py` command. Use a new output directory when regenerating the feature tables and split plan.
 
 ```powershell
 $fypManifest = 'output/ubfc_manifest/task_manifest.csv'
@@ -97,6 +97,6 @@ foreach ($fypModality in 'visual', 'bvp', 'eda') {
 .\.venv\Scripts\python.exe build_grouped_splits.py --features-dir $fypBatch --output "$fypBatch/grouped_splits.json"
 ```
 
-三张表各记录每项任务的三个 60 秒窗口。标签由实验条件生成，`T1` 静息为 `0`，`T2` 演讲和 `T3` 心算为 `1`。每张表按该模态自己的时间起点切窗。跨模态时间偏移仍待验证，不能按窗口序号直接融合这些表。
+Each table covers three 60-second windows per task. Labels encode experimental conditions. Rest (`T1`) has label `0`. Speech (`T2`) and arithmetic (`T3`) have label `1`. Each table uses its own modality's time origin. Verify the cross-modal offsets before joining windows for fusion.
 
-`grouped_splits.json` 列出每种模态的特征列、各参与者的窗口统计及外层留一参与者划分。划分仅纳入每种模态的两类标签都有通过质量检查的窗口、且无待核查身份问题的参与者。`s56` 的问卷存在重复情况，三个模态的特征仍保存在 CSV，暂缓将其用于训练或测试。内层要求五折参与者分组，所以外层每折的训练部分至少需要五位参与者。当前可用人数最多五位，生成的外层划分仅用于探索性工作。
+`grouped_splits.json` lists the predictors for each modality, per-participant window counts, and the outer leave-one-participant-out splits. Each included participant must have accepted windows from both classes in every modality and have no unresolved identity flag. The features for `s56` are retained, but the duplicate questionnaire has flagged the participant for identity review before inclusion in training or testing. Five-fold grouped inner validation requires at least five training participants per outer fold. With at most five eligible participants in total, the current outer splits support exploratory analysis.

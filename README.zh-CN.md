@@ -189,3 +189,19 @@ $fypRuns = (Get-ChildItem "$fypReplay/device_runs" -Filter 'ubfc-device-benchmar
 打开生成的页面，点击 **Run processing benchmark** 即可使用合成信号测速。使用真实记录时，通过 **Local signal files** 选择测试设备上的 UBFC-Phys CSV，例如 `bvp_s51_T1.csv` 和 `eda_s51_T1.csv`。网页按文件名选取对应的留出折模型，并比较已保存的窗口参考结果。**Export results JSON** 可保存处理耗时、输入标记和质量检查结果。原始记录由设备上的浏览器读取。
 
 计时覆盖已载入内存的 60 秒数据窗口的质量检查、特征提取和预测。百分位统计基于重复处理批次的平均耗时。合成信号和真实记录的结果分别记录。页面也运行五种合成质量异常，并验证每种情况下都拒绝输出预测。在可信私有网络上用手机打开时，可使用 `serve_device_benchmark.py` 的 `--view-only`、`--host` 与 `--replay` 参数提供新版 HTML。
+
+### 测量记录视频的视觉处理耗时
+
+从获准使用的 UBFC-Phys 视频准备一个 60 秒窗口。准备程序保留源帧节奏，将各帧编码成 JPEG，再用同一批 JPEG 运行 Python 检测器。生成的 `.ubfcframes` 文件包含人脸图像，保存在项目获准的存储位置，并通过项目允许的方式传到测试手机。
+
+```powershell
+$fypVisionRuntime = 'output/vision_runtime'
+$fypVisionSite = "$fypReplay/visual_benchmark_site"
+New-Item -ItemType Directory -Force -Path $fypVisionRuntime | Out-Null
+npm pack '@mediapipe/tasks-vision@1.2.3' --pack-destination $fypVisionRuntime
+.\.venv\Scripts\python.exe prepare_visual_window.py --video "$fypDataset/s51/vid_s51_T1.avi" --model models/face_landmarker.task --output "$fypReplay/visual_inputs/s51_T1_000.ubfcframes"
+.\.venv\Scripts\python.exe build_visual_replay.py --features-dir $fypBatch --baseline "$fypBatch/random_forest_baselines.json" --shap "$fypBatch/shap_attributions.json" --model-package "$fypReplay/ubfc_forest_package.json" --landmarker models/face_landmarker.task --runtime "$fypVisionRuntime/mediapipe-tasks-vision-1.2.3.tgz" --output-dir $fypVisionSite
+.\.venv\Scripts\python.exe serve_device_benchmark.py --host 127.0.0.1 --port 8771 --view-only --replay "$fypVisionSite/index.html" --asset-dir "$fypVisionSite/assets"
+```
+
+打开终端显示的地址，在测试设备上选择准备好的帧包。如果手机与电脑连接同一可信私有网络，可将 `--host` 设为电脑的局域网 IPv4 地址。网页在设备本地读取帧包，导出整窗处理耗时、逐帧解码和关键点处理耗时，以及与同帧 Python 的对照结果。离线 AVI 转换和检测器加载单独计量。导出结果还包含与原始 AVI 基线特征的对照。[MediaPipe Face Landmarker 网页版](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker?tab=Web)

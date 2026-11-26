@@ -150,13 +150,17 @@ def aggregate_windows(observations: Iterable[Observation], window_seconds: int) 
     yield window.summarize(start, start + width, min(start + width, observed_stop))
 
 
-def video_observations(path: Path, model: Path, av, mp):
+def make_video_detector(model: Path, mp):
     options = mp.tasks.vision.FaceLandmarkerOptions(
         base_options=mp.tasks.BaseOptions(model_asset_path=str(model)),
         running_mode=mp.tasks.vision.RunningMode.VIDEO,
         num_faces=1,
     )
-    with av.open(str(path)) as container, mp.tasks.vision.FaceLandmarker.create_from_options(options) as detector:
+    return mp.tasks.vision.FaceLandmarker.create_from_options(options)
+
+
+def video_observations(path: Path, model: Path, av, mp):
+    with av.open(str(path)) as container, make_video_detector(model, mp) as detector:
         if not container.streams.video:
             raise ValueError('The input has no video stream.')
         stream = container.streams.video[0]

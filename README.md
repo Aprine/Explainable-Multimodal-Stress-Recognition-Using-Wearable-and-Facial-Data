@@ -187,3 +187,19 @@ Run the last two commands after stopping the server, or run them from another te
 Open the generated page and select **Run processing benchmark** for a synthetic run. For a recorded run, use **Local signal files** to select UBFC-Phys CSVs such as `bvp_s51_T1.csv` and `eda_s51_T1.csv` from the test device. The page uses the held-out fold corresponding to each filename and compares its outputs with the saved reference windows. **Export results JSON** saves processing timings, input references and quality-check outcomes. The browser reads the recordings on the test device.
 
 The timed interval covers quality screening, feature extraction and prediction on 60-second buffers that are already in memory. Percentiles summarize the observed batch means of repeated processing calls. Record synthetic and recorded results separately. The same page tests five synthetic quality failures and checks that each suppresses prediction. To open the page on a phone over a trusted private network, use `serve_device_benchmark.py` with `--view-only`, `--host` and the new HTML under `--replay`.
+
+### Benchmark visual processing from a recorded window
+
+Prepare a 60-second window from authorized UBFC-Phys video. The preparation step keeps the source frame cadence, encodes each frame as JPEG, and runs the Python detector on those same JPEGs. The resulting `.ubfcframes` file contains face images. Keep it in the project's approved storage and transfer it to a test handset only through an approved method.
+
+```powershell
+$fypVisionRuntime = 'output/vision_runtime'
+$fypVisionSite = "$fypReplay/visual_benchmark_site"
+New-Item -ItemType Directory -Force -Path $fypVisionRuntime | Out-Null
+npm pack '@mediapipe/tasks-vision@1.2.3' --pack-destination $fypVisionRuntime
+.\.venv\Scripts\python.exe prepare_visual_window.py --video "$fypDataset/s51/vid_s51_T1.avi" --model models/face_landmarker.task --output "$fypReplay/visual_inputs/s51_T1_000.ubfcframes"
+.\.venv\Scripts\python.exe build_visual_replay.py --features-dir $fypBatch --baseline "$fypBatch/random_forest_baselines.json" --shap "$fypBatch/shap_attributions.json" --model-package "$fypReplay/ubfc_forest_package.json" --landmarker models/face_landmarker.task --runtime "$fypVisionRuntime/mediapipe-tasks-vision-1.2.3.tgz" --output-dir $fypVisionSite
+.\.venv\Scripts\python.exe serve_device_benchmark.py --host 127.0.0.1 --port 8771 --view-only --replay "$fypVisionSite/index.html" --asset-dir "$fypVisionSite/assets"
+```
+
+Open the printed URL and select the prepared file on the test device. For a phone on the same trusted private network, set `--host` to the computer's LAN IPv4 address. The page reads the selected frame bundle locally. It exports the whole-window processing interval, per-frame decode and landmark timings, and comparison against the same-frame Python reference. AVI conversion and detector loading are separate from the whole-window interval. The export also compares the features with the original AVI baseline. [MediaPipe Face Landmarker for Web](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker?tab=Web)

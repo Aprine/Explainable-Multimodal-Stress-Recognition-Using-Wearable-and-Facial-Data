@@ -14,9 +14,12 @@ from summarize_device_benchmark import read_replay, validate_report
 
 MAX_REPORT_BYTES = 256 * 1024
 PRIVATE_LAN = tuple(map(IPv4Network, ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')))
+VISUAL_ASSETS = {'vision_bundle.mjs': 'text/javascript', 'face_landmarker.task': 'application/octet-stream',
+                 'vision_wasm_internal.js': 'text/javascript', 'vision_wasm_internal.wasm': 'application/wasm',
+                 'vision_wasm_module_internal.js': 'text/javascript', 'vision_wasm_module_internal.wasm': 'application/wasm'}
 
 
-def run(host, port, html, replay, output_dir, minutes):
+def run(host, port, html, replay, output_dir, minutes, assets=None):
     page_route = f'/device-benchmark/{secrets.token_urlsafe(24)}/'
 
     class Handler(BaseHTTPRequestHandler):
@@ -34,8 +37,10 @@ def run(host, port, html, replay, output_dir, minutes):
             self.send_header('Cache-Control', 'no-store')
             self.send_header('Referrer-Policy', 'no-referrer')
             self.send_header('X-Content-Type-Options', 'nosniff')
+            scripts = "'self' 'unsafe-inline' 'wasm-unsafe-eval'" if assets else "'unsafe-inline'"
+            images = "img-src blob:; " if assets else ''
             self.send_header('Content-Security-Policy',
-                             "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                             f"default-src 'none'; script-src {scripts}; style-src 'unsafe-inline'; {images}"
                              "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
             self.end_headers()
             self.wfile.write(body)
@@ -44,10 +49,16 @@ def run(host, port, html, replay, output_dir, minutes):
             self.respond(status, 'application/json; charset=utf-8', json.dumps(data).encode())
 
         def do_GET(self):
-            if self.headers.get('Host') != address or self.path != page_route:
-                self.write_json(404, {'error': 'Page not found.'})
-                return
-            self.respond(200, 'text/html; charset=utf-8', html)
+            if self.headers.get('Host') == address:
+                if self.path == page_route:
+                    self.respond(200, 'text/html; charset=utf-8', html)
+                    return
+                if assets and self.path.startswith(page_route + 'assets/'):
+                    name = self.path[len(page_route + 'assets/'):]
+                    if name in assets:
+                        self.respond(200, VISUAL_ASSETS[name], assets[name])
+                        return
+            self.write_json(404, {'error': 'Page not found.'})
 
         def do_POST(self):
             if replay is None or self.headers.get('Host') != address or self.path != page_route + 'results':
@@ -105,12 +116,15 @@ def main():
     parser.add_argument('--replay', type=Path, required=True)
     parser.add_argument('--output-dir', type=Path)
     parser.add_argument('--view-only', action='store_true', help='Serve a standalone HTML page without accepting uploads.')
+    parser.add_argument('--asset-dir', type=Path, help='Serve only the visual benchmark runtime assets from this directory.')
     parser.add_argument('--host', default='127.0.0.1', help='This PC’s address on a trusted private network for phone tests.')
     parser.add_argument('--port', type=int, default=8769)
     parser.add_argument('--minutes', type=int, default=15)
     args = parser.parse_args()
     if args.view_only == (args.output_dir is not None):
         parser.error('Choose --view-only or supply --output-dir for benchmark intake.')
+    if args.asset_dir and not args.view_only:
+        parser.error('--asset-dir is for view-only visual benchmarks.')
     try:
         host = IPv4Address(args.host)
         if not (host.is_loopback or any(host in network for network in PRIVATE_LAN)):
@@ -121,7 +135,8 @@ def main():
             raise ValueError('--port must be in the range 0–65535.')
         original = args.replay.read_bytes()
         if args.view_only:
-            run(str(host), args.port, original, None, None, args.minutes)
+            assets = {name: (args.asset_dir / name).read_bytes() for name in VISUAL_ASSETS} if args.asset_dir else None
+            run(str(host), args.port, original, None, None, args.minutes, assets)
         else:
             replay = read_replay(args.replay)
             marker = b'id="device-benchmark"'

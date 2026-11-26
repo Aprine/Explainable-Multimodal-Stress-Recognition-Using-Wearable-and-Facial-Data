@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BVP and EDA Processing Benchmark</title>
+  <!-- inline:style -->
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <span class="project"><span class="project-dot" aria-hidden="true"></span> UBFC-Phys</span>
+      <span class="mode">Offline processing</span>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="intro">
+      <div>
+        <h1>BVP and EDA processing</h1>
+        <p>Measure signal quality checks, feature extraction and prediction in this browser.</p>
+      </div>
+    </div>
+    <section class="panel" aria-labelledby="inputs-title">
+      <h2 id="inputs-title">Input signals</h2>
+      <p class="model-note">Run with built-in synthetic signals, or choose UBFC-Phys BVP and EDA CSV files stored on this device.</p>
+      <div class="benchmark-controls device-benchmark">
+        <label for="physiology-files">Local signal files
+          <input id="physiology-files" type="file" accept=".csv" multiple>
+        </label>
+        <label for="physiology-device">Device model and OS (optional)
+          <input id="physiology-device" type="text" autocomplete="off" maxlength="100" placeholder="e.g. iPhone 17 Pro Max">
+        </label>
+      </div>
+      <p class="position" id="physiology-source"></p>
+      <div class="benchmark-controls device-benchmark">
+        <button id="physiology-run" class="button primary" type="button">Run processing benchmark</button>
+        <button id="physiology-export" class="button secondary" type="button" disabled>Export results JSON</button>
+      </div>
+      <p class="position" id="physiology-status" role="status"></p>
+    </section>
+    <section class="panel device-benchmark" id="physiology-results" aria-labelledby="results-title" hidden>
+      <h2 id="results-title">Processing results</h2>
+      <div class="benchmark-results" id="physiology-timings"></div>
+      <h3 class="device-benchmark">Quality checks</h3>
+      <ul class="attributions" id="physiology-quality"></ul>
+    </section>
+    <p class="footnote">Each result uses a 60-second input window. Keep this page in the foreground during measurement.</p>
+    <noscript><p>Enable JavaScript to run the benchmark.</p></noscript>
+  </main>
+  <!-- inline:data -->
+  <!-- inline:script -->
+</body>
+</html>

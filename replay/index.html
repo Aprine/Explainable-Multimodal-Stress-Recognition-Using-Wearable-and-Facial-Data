@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UBFC-Phys Session Replay</title>
+  <!-- inline:style -->
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <span class="project"><span class="project-dot" aria-hidden="true"></span> UBFC-Phys</span>
+      <span class="mode">Offline replay</span>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="intro">
+      <div>
+        <h1>Session replay</h1>
+        <p>Inspect saved predictions and explanations, one 60-second window at a time.</p>
+      </div>
+      <button id="export" class="button secondary" type="button">Export session JSON</button>
+    </div>
+    <div id="session-toolbar" class="toolbar" aria-label="Session selection">
+      <label for="participant">Participant
+        <select id="participant" name="participant"></select>
+      </label>
+      <div class="stream">
+        <span id="stream-label">Input stream</span>
+        <div id="modalities" class="segmented" role="group" aria-labelledby="stream-label">
+          <button type="button" data-modality="visual" aria-pressed="true">Visual</button>
+          <button type="button" data-modality="bvp" aria-pressed="false">BVP</button>
+          <button type="button" data-modality="eda" aria-pressed="false">EDA</button>
+        </div>
+      </div>
+      <label class="test-mode"><input id="missing-input" type="checkbox"> Simulate missing input</label>
+    </div>
+
+    <div id="session-dashboard" class="dashboard">
+      <section class="panel session" aria-labelledby="session-title">
+        <header class="panel-head">
+          <h2 id="session-title">Recorded windows</h2>
+          <span id="quality" class="status" data-kind="accepted"></span>
+        </header>
+        <div id="timeline" class="timeline"></div>
+        <div class="playback" aria-label="Playback controls">
+          <div class="control-group">
+            <button id="play" class="button primary" type="button">Play</button>
+            <button id="back" class="button secondary" type="button" aria-label="Previous window">Back</button>
+            <button id="next" class="button secondary" type="button" aria-label="Next window">Next</button>
+            <button id="restart" class="button secondary" type="button">Restart</button>
+          </div>
+          <label for="pace">Pace
+            <select id="pace" name="pace">
+              <option value="3000">3 s / window</option>
+              <option value="1500" selected>1.5 s / window</option>
+              <option value="750">0.75 s / window</option>
+            </select>
+          </label>
+        </div>
+        <p id="position" class="position" aria-live="polite"></p>
+      </section>
+
+      <section class="panel explanation" aria-labelledby="prediction-title">
+        <header class="panel-head">
+          <h2 id="prediction-title">Held-out prediction</h2>
+        </header>
+        <div id="estimate">
+          <p id="prediction" class="prediction"></p>
+          <label class="score-label" for="score-meter">Task-class score <strong id="score-value"></strong></label>
+          <meter id="score-meter" min="0" max="1" value="0"></meter>
+          <p class="model-note">Saved model score for speech or arithmetic.</p>
+          <section id="model-check" class="model-check" aria-labelledby="local-title" hidden>
+            <h3 id="local-title">Local inference</h3>
+            <p id="local-prediction"></p>
+            <p id="local-match" class="model-note"></p>
+          </section>
+          <div class="shap-head">
+            <h3>Offline SHAP</h3>
+            <span>Reference <strong id="base-score"></strong></span>
+          </div>
+          <div class="axis-labels" aria-hidden="true"><span>Toward rest</span><span>Toward task</span></div>
+          <ul id="attributions" class="attributions" aria-label="Signed feature contributions"></ul>
+        </div>
+        <div id="no-estimate" class="empty-state" hidden>
+          <h3>Estimate unavailable</h3>
+          <p id="quality-detail"></p>
+        </div>
+      </section>
+    </div>
+    <section id="device-benchmark" class="panel device-benchmark" aria-labelledby="benchmark-title" hidden>
+      <h2 id="benchmark-title">Device benchmark</h2>
+      <p class="model-note">Keep this page on screen during the run. The benchmark uses saved inputs to time the model.</p>
+      <dl class="startup-metrics">
+        <div><dt>Navigation to replay ready</dt><dd id="benchmark-ready"></dd></div>
+        <div><dt>Data and model JSON parsing</dt><dd id="benchmark-parse"></dd></div>
+      </dl>
+      <div class="benchmark-controls">
+        <label for="benchmark-device">Device model and OS (optional)
+          <input id="benchmark-device" type="text" maxlength="100" autocomplete="off" placeholder="e.g. Pixel 8, Android 16">
+        </label>
+        <button id="benchmark-run" class="button primary" type="button">Run benchmark</button>
+        <button id="benchmark-export" class="button secondary" type="button" disabled>Export benchmark JSON</button>
+        <button id="benchmark-save" class="button secondary" type="button" disabled hidden>Save to test computer</button>
+      </div>
+      <p id="benchmark-status" class="position" role="status"></p>
+      <div id="benchmark-results" class="benchmark-results" hidden></div>
+    </section>
+    <footer class="footnote">
+      <span>Window times are relative to each recorded task and input stream.</span>
+      <span id="export-status" role="status"></span>
+    </footer>
+    <noscript><p>Enable JavaScript to use the replay.</p></noscript>
+  </main>
+  <!-- inline:data -->
+  <!-- inline:script -->
+</body>
+</html>

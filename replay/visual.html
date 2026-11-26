@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Visual Processing Benchmark</title>
+  <!-- inline:style -->
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <span class="project"><span class="project-dot" aria-hidden="true"></span> UBFC-Phys</span>
+      <span class="mode">Local visual processing</span>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="intro">
+      <div>
+        <h1>Visual processing</h1>
+        <p>Measure image decoding, face landmarks, window features and prediction.</p>
+      </div>
+    </div>
+    <section class="panel" aria-labelledby="visual-input-title">
+      <h2 id="visual-input-title">Input window</h2>
+      <p class="model-note">Choose a prepared UBFC-Phys frame bundle from this device.</p>
+      <div class="benchmark-controls device-benchmark">
+        <label for="visual-file">Local frame bundle
+          <input id="visual-file" type="file" accept=".ubfcframes">
+        </label>
+        <label for="visual-device">Device model and OS (optional)
+          <input id="visual-device" type="text" maxlength="100" autocomplete="off" placeholder="e.g. iPhone 17 Pro Max">
+        </label>
+      </div>
+      <div class="benchmark-controls device-benchmark">
+        <button id="visual-run" class="button primary" type="button" disabled>Run visual benchmark</button>
+        <button id="visual-export" class="button secondary" type="button" disabled>Export results JSON</button>
+      </div>
+      <p class="position" id="visual-status" role="status"></p>
+    </section>
+    <section class="panel device-benchmark" id="visual-results" aria-labelledby="visual-results-title" hidden>
+      <h2 id="visual-results-title">Processing results</h2>
+      <div id="visual-metrics" class="benchmark-results"></div>
+    </section>
+    <p class="footnote">Keep the page in the foreground until the run completes.</p>
+    <noscript><p>Enable JavaScript to run the benchmark.</p></noscript>
+  </main>
+  <!-- inline:data -->
+  <!-- inline:script -->
+</body>
+</html>

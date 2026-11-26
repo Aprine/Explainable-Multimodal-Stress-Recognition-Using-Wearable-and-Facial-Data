@@ -38,7 +38,7 @@ def read_signal(path: Path) -> np.ndarray:
 
 
 def sample_window(samples: np.ndarray, rate: int, start: int, end: int, offset: Fraction) -> np.ndarray:
-    # The first signal sample occurs at `offset` on the video timeline.
+    # The first signal sample occurs at `offset` on the reference timeline.
     left = ceil((start - offset) * rate)
     right = ceil((end - offset) * rate)
     return samples[max(0, left):max(0, right)]
@@ -53,9 +53,12 @@ def longest_finite_run(samples: np.ndarray) -> np.ndarray:
     return samples[starts[index]:ends[index]]
 
 
+def bvp_filter_sos() -> np.ndarray:
+    return butter(2, (0.5, 5.0), btype='bandpass', fs=BVP_HZ, output='sos')
+
+
 def filter_bvp(run: np.ndarray) -> np.ndarray:
-    sos = butter(2, (0.5, 5.0), btype='bandpass', fs=BVP_HZ, output='sos')
-    return sosfiltfilt(sos, run - np.median(run))
+    return sosfiltfilt(bvp_filter_sos(), run - np.median(run))
 
 
 def detect_bvp_peaks(filtered: np.ndarray, prominence: float = BVP_PROMINENCE) -> np.ndarray:

@@ -7,6 +7,7 @@ from hashlib import file_digest
 from pathlib import Path
 
 from align_features import BVP_HZ, EDA_HZ, bvp_features, eda_features, read_signal, read_visual
+from build_dataset_manifest import find_participants
 
 
 WINDOW_SECONDS = 60
@@ -26,11 +27,11 @@ def base_row(task_row: dict, start: int, stop: int, modality: str) -> dict:
                 questionnaire_status=task_row['questionnaire_status'])
 
 
-def signal_rows(task_row: dict, root: Path, modality: str) -> Iterator[dict]:
+def signal_rows(task_row: dict, folder: Path, modality: str) -> Iterator[dict]:
     if task_row[f'{modality}_status'] != 'read_ok':
         raise ValueError(f"{task_row['participant']}/{task_row['task']} {modality} failed the inventory.")
     filename = task_row[f'{modality}_file']
-    path = root / task_row['participant'] / filename
+    path = folder / filename
     with path.open('rb') as file:
         digest = file_digest(file, 'sha256').hexdigest()
     if digest != task_row[f'{modality}_sha256']:
@@ -70,7 +71,8 @@ def visual_rows(task_row: dict, visual_dir: Path) -> Iterator[dict]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--manifest', type=Path, required=True)
-    parser.add_argument('--root', type=Path, required=True)
+    parser.add_argument('--root', type=Path, action='append', required=True,
+                        help='Directory containing participant folders. Repeat for multiple batches.')
     parser.add_argument('--modality', choices=FEATURE_COLUMNS, required=True)
     parser.add_argument('--visual-dir', type=Path)
     parser.add_argument('--output', type=Path, required=True)
@@ -86,10 +88,15 @@ def main() -> None:
             raise ValueError('The task manifest is empty.')
         if len({(task['participant'], task['task']) for task in manifest}) != len(manifest):
             raise ValueError('The task manifest contains duplicate task entries.')
+        folders = find_participants(args.root) if args.modality != 'visual' else {}
+        if folders:
+            missing = {task['participant'] for task in manifest} - folders.keys()
+            if missing:
+                raise ValueError(f"Missing participant folders: {', '.join(sorted(missing))}.")
         rows = []
         for task in manifest:
             rows.extend(visual_rows(task, args.visual_dir) if args.modality == 'visual'
-                        else signal_rows(task, args.root, args.modality))
+                        else signal_rows(task, folders[task['participant']], args.modality))
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with args.output.open('x', encoding='utf-8', newline='') as file:
             writer = csv.DictWriter(file, fieldnames=list(rows[0]))

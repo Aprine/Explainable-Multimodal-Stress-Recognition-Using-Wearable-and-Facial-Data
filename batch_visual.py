@@ -10,12 +10,13 @@ from hashlib import file_digest
 from pathlib import Path
 
 from align_features import read_visual
+from build_dataset_manifest import find_participants
 
 
-def run_task(row, root, model, digest, output, existing):
+def run_task(row, folder, model, digest, output, existing):
     participant, task = row['participant'], row['task']
     key = f'{participant}_{task}'
-    video = root / participant / row['video_file']
+    video = folder / row['video_file']
     if row['video_status'] != 'header_ok' or video.stat().st_size != int(row['video_bytes']):
         raise ValueError('Video does not match the inventoried header status and file size.')
     target = output / f'{key}_visual.csv'
@@ -44,7 +45,8 @@ def run_task(row, root, model, digest, output, existing):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--manifest', type=Path, required=True)
-    parser.add_argument('--root', type=Path, required=True)
+    parser.add_argument('--root', type=Path, action='append', required=True,
+                        help='Directory containing participant folders. Repeat for multiple batches.')
     parser.add_argument('--model', type=Path, required=True)
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--reuse', action='append', type=Path, default=[])
@@ -58,6 +60,13 @@ def main():
     duplicates = [f'{participant}/{task}' for (participant, task), count in keys.items() if count > 1]
     if duplicates:
         parser.error(f"Manifest has duplicate task entries: {', '.join(duplicates)}.")
+    try:
+        folders = find_participants(args.root)
+        missing = {participant for participant, _ in keys} - folders.keys()
+        if missing:
+            raise ValueError(f"Missing participant folders: {', '.join(sorted(missing))}.")
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
     with args.model.open('rb') as file:
         digest = file_digest(file, 'sha256').hexdigest()
     existing = {}
@@ -71,7 +80,7 @@ def main():
     args.output_dir.mkdir(parents=True, exist_ok=True)
     failures = 0
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        jobs = {pool.submit(run_task, row, args.root, args.model, digest, args.output_dir, existing):
+        jobs = {pool.submit(run_task, row, folders[row['participant']], args.model, digest, args.output_dir, existing):
                 f"{row['participant']}/{row['task']}" for row in rows}
         for index, job in enumerate(as_completed(jobs), start=1):
             try:

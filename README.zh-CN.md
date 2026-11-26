@@ -101,4 +101,91 @@ foreach ($fypModality in 'visual', 'bvp', 'eda') {
 
 三张表各记录每项任务的三个 60 秒窗口。标签由实验条件生成，`T1` 静息为 `0`，`T2` 演讲和 `T3` 心算为 `1`。每张表按该模态自己的时间起点切窗。跨模态时间偏移仍待验证，不能按窗口序号直接融合这些表。
 
-`grouped_splits.json` 列出每种模态的特征列、各参与者的窗口统计及外层留一参与者划分。划分仅纳入每种模态的两类标签都有通过质量检查的窗口、且无待核查身份问题的参与者。`s56` 的问卷存在重复情况，三个模态的特征仍保存在 CSV，暂缓将其用于训练或测试。内层要求五折参与者分组，所以外层每折的训练部分至少需要五位参与者。当前可用人数最多五位，生成的外层划分仅用于探索性工作。
+`grouped_splits.json` 列出每种模态的特征列、各参与者的窗口统计及外层留一参与者划分。划分仅纳入每种模态的两类标签都有通过质量检查的窗口、且无待核查身份问题的参与者。`s56` 的问卷存在重复情况，三个模态的特征仍保存在 CSV，暂缓将其用于训练或测试。内层要求五折参与者分组，所以外层每折的训练部分至少需要五位参与者。原 `s51–s56` 批次有五位符合纳入条件的参与者，当时的外层划分仅用于探索性工作。
+
+## 评估随机森林基线
+
+补入其他批次的参与者时，向 `build_dataset_manifest.py`、`batch_visual.py` 和 `extract_single_modality.py` 各传入所有已解压批次的 `--root`。用扩充后的数据重新生成三张特征表和划分文件。
+
+```powershell
+.\.venv\Scripts\python.exe train_random_forest.py --features-dir $fypBatch --split-plan "$fypBatch/grouped_splits.json" --output "$fypBatch/random_forest_baselines.json"
+```
+
+脚本要求至少六位可纳入的参与者。它分别评估仅视觉、仅 BVP、仅 EDA 的随机森林及多数类对照。每个外层测试集留出一位参与者。内层采用五折参与者分组验证，从报告规定的八组配置中选取参与者平均 macro-F1 最高的一组。JSON 保存逐窗口预测、参与者指标、混淆矩阵、窗口覆盖率、输入文件指纹和软件版本。
+
+### 核查 BVP 和 EDA 的时间起点
+
+```powershell
+.\.venv\Scripts\python.exe audit_physiology_alignment.py --root $fypDataset --task-manifest $fypManifest --split-plan "$fypBatch/grouped_splits.json" --output "$fypBatch/physiology_alignment_audit.csv"
+```
+
+有多个解压批次时，重复传入 `--root`。核查会验证原始文件指纹和名义时长，查找时间元数据，并逐项记录核验状态。两路时长相同的情况下，仍需证据确认相对起点。
+
+独立核实各任务的偏移后，用 `--verified-offsets` 提供已审查的 CSV，其中包括 `participant`、`task`、`eda_minus_bvp_start_s` 和 `evidence_reference`。正偏移表示 EDA 晚于 BVP 开始。追加 `--features-output`，可导出以 BVP 为时间基准、两路信号均完整覆盖的 60 秒窗口。用 `--verified-aligned` 将导出的配对特征传入训练脚本。联合基线要求每位参与者在两类条件下都有通过质量检查的窗口。训练脚本也支持 `align_features.py` 导出的已核实视频时间轴窗口，每次评估使用同一种时间基准。
+
+## 用 SHAP 解释留出参与者的基线预测
+
+```powershell
+.\.venv\Scripts\python.exe explain_random_forest.py --features-dir $fypBatch --baseline "$fypBatch/random_forest_baselines.json" --output "$fypBatch/shap_attributions.json"
+```
+
+脚本按每个外层折保存的参数重新拟合随机森林，并核对留出预测与基线一致。通过枚举特征子集、用该折训练窗口替换未选特征并取平均，精确计算任务类别模型分数的 Shapley 值。输出包含逐窗口的带符号贡献、对参与者等权汇总的平均绝对贡献，以及同一模态内的描述性排名稳定性。特征存在相关性时，这种替换可能产生原始记录中未出现的特征组合。[SHAP 精确解释器文档](https://shap.readthedocs.io/en/latest/example_notebooks/api_examples/explainers/Exact.html)
+
+## 逐个移除特征并重新训练
+
+```powershell
+.\.venv\Scripts\python.exe run_feature_ablations.py --features-dir $fypBatch --baseline "$fypBatch/random_forest_baselines.json" --output "$fypBatch/feature_ablations.json"
+```
+
+每次移除一列特征，在原来的参与者划分内重新搜索相同的八组参数。每项对比与保留全部特征的模型使用相同的留出窗口。输出包含逐参与者 Macro-F1 差值和描述性的 95% 参与者重抽样区间。差值为负表示移除特征后 Macro-F1 下降。这项实验衡量同一模态内逐个移除特征对模型表现的影响。
+
+## 打开电脑端回放原型
+
+```powershell
+.\.venv\Scripts\python.exe build_replay.py --features-dir $fypBatch --baseline "$fypBatch/random_forest_baselines.json" --shap "$fypBatch/shap_attributions.json" --output "$fypBatch/ubfc_replay.html"
+```
+
+用浏览器打开生成的 HTML 文件即可离线使用。选择参与者和一路输入，然后播放、步进或跳转到指定窗口。页面按各输入自己的时间轴显示已保存的留出预测、质量状态和离线 SHAP 贡献。勾选 **Simulate missing input** 可检查输入缺失时的处理。**Export session JSON** 会导出当前会话并记录模拟状态。该文件包含参与者级的衍生实验输出，供项目组内部使用。
+
+### 使用本地模型推理回放
+
+```powershell
+$fypReplay = 'output/replay'
+.\.venv\Scripts\python.exe export_replay_models.py --features-dir $fypBatch --baseline "$fypBatch/random_forest_baselines.json" --output "$fypReplay/ubfc_forest_package.json"
+.\.venv\Scripts\python.exe build_replay.py --features-dir $fypBatch --baseline "$fypBatch/random_forest_baselines.json" --shap "$fypBatch/shap_attributions.json" --model-package "$fypReplay/ubfc_forest_package.json" --output "$fypReplay/ubfc_model_replay.html"
+```
+
+打开新生成的 HTML，查看 **Local inference**。浏览器将对应留出折的模型应用于已记录的特征向量，并与已保存的 Python 分类标签及任务类别分数比较。分数的绝对误差容限为 1e-9。SHAP 贡献使用已保存的离线解释。模型包记录输入特征顺序和单位、类别顺序以及训练和评估分组。生成的 HTML 含参与者级特征向量，应和模型包一并保存在项目内部。模型包包含 18 个评估模型，每个模型对应一位留出参与者和一路输入。
+
+### 在设备上测量浏览器性能
+
+```powershell
+.\.venv\Scripts\python.exe build_replay.py --features-dir $fypBatch --baseline "$fypBatch/random_forest_baselines.json" --shap "$fypBatch/shap_attributions.json" --model-package "$fypReplay/ubfc_forest_package.json" --output "$fypReplay/ubfc_device_benchmark.html"
+```
+
+在测试设备的浏览器中将独立 HTML 作为网页打开。滚动到 **Device benchmark**，填写手机型号和系统版本，点击 **Run benchmark** 并让页面保持在前台。完成后点击 **Export benchmark JSON**。如需比较启动耗时的波动，每次新开页面并分别导出。对比时使用相同的打开方式，并记录浏览器和电源模式。
+
+启动指标记录浏览器开始导航到首次回放界面由 JavaScript 初始化完成的耗时，以及 JSON 解析耗时。推理测速先预热一轮，再对各模态通过质量检查的窗口测量三轮。每个样本是同一窗口重复推理的单次平均耗时。中位数和 P95 汇总这些样本均值。达到重复上限后仍短于 8 毫秒的批次会保留在记录中，其数值不计入百分位。推理计时仅覆盖对已保存特征向量运行随机森林，不含特征提取、传感器传输、SHAP 计算和屏幕渲染。导出的测速报告包含耗时、浏览器信息、实验输入指纹和一致性汇总。
+
+### 将手机测速结果保存到测试电脑
+
+在可信的私有网络上，将 `$fypHost` 设为测试电脑的局域网 IPv4 地址，然后启动服务器。用连接到同一网络的手机打开终端显示的地址。测速结束后，点击 **Save to test computer** 即可将结果保存到指定目录。服务器关闭时链接失效。离线打开独立 HTML 时仍可下载 JSON。
+
+```powershell
+$fypHost = '192.168.1.2' # Replace with this computer's LAN IPv4 address.
+.\.venv\Scripts\python.exe serve_device_benchmark.py --host $fypHost --replay "$fypReplay/ubfc_device_benchmark.html" --output-dir "$fypReplay/device_runs"
+$fypRuns = (Get-ChildItem "$fypReplay/device_runs" -Filter 'ubfc-device-benchmark-*.json' -File).FullName
+.\.venv\Scripts\python.exe summarize_device_benchmark.py --replay "$fypReplay/ubfc_device_benchmark.html" --output "$fypReplay/device_benchmark_summary.md" $fypRuns
+```
+
+关闭服务器后执行最后两条命令，也可在服务器运行时用另一个终端执行。汇总程序会核对实验输入指纹和窗口覆盖情况，并从每轮的计时样本重新计算统计值。
+
+### 从原始采样测量 BVP 和 EDA 处理耗时
+
+```powershell
+.\.venv\Scripts\python.exe build_physiology_replay.py --features-dir $fypBatch --baseline "$fypBatch/random_forest_baselines.json" --shap "$fypBatch/shap_attributions.json" --model-package "$fypReplay/ubfc_forest_package.json" --output "$fypReplay/ubfc_physiology_benchmark.html"
+```
+
+打开生成的页面，点击 **Run processing benchmark** 即可使用合成信号测速。使用真实记录时，通过 **Local signal files** 选择测试设备上的 UBFC-Phys CSV，例如 `bvp_s51_T1.csv` 和 `eda_s51_T1.csv`。网页按文件名选取对应的留出折模型，并比较已保存的窗口参考结果。**Export results JSON** 可保存处理耗时、输入标记和质量检查结果。原始记录由设备上的浏览器读取。
+
+计时覆盖已载入内存的 60 秒数据窗口的质量检查、特征提取和预测。百分位统计基于重复处理批次的平均耗时。合成信号和真实记录的结果分别记录。页面也运行五种合成质量异常，并验证每种情况下都拒绝输出预测。在可信私有网络上用手机打开时，可使用 `serve_device_benchmark.py` 的 `--view-only`、`--host` 与 `--replay` 参数提供新版 HTML。
